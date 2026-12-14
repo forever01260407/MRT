@@ -7,6 +7,8 @@ import { AdminNavItem, SessionMenu, useAuthSession } from "../components/AuthSes
 import type { RailWearPayload, RailWearRecord, RailWearRecordType } from "../lib/railWear";
 import { predictWearTrend, projectWearAtTime } from "../lib/wearPrediction";
 import type { WearPredictionConfidence } from "../lib/wearPrediction";
+import { downMonitorAssignments, upMonitorAssignments, wearStations } from "../lib/railWearLocations";
+import RailWearImportPanel from "../components/RailWearImportPanel";
 
 type RailStatus = "normal" | "warning" | "critical";
 type RailSide = "left" | "right";
@@ -71,23 +73,6 @@ type RailWearLifecycleAction = {
   record: RailWearRecord;
 };
 
-const wearStations: Station[] = [
-  { id: "Y19", name: "新北產業園區" },
-  { id: "Y18", name: "幸福" },
-  { id: "Y17", name: "頭前庄" },
-  { id: "Y16", name: "新埔民生" },
-  { id: "Y15", name: "板橋" },
-  { id: "Y14", name: "板新" },
-  { id: "Y13", name: "中原" },
-  { id: "Y12", name: "橋和" },
-  { id: "Y11", name: "中和" },
-  { id: "Y10", name: "景安" },
-  { id: "Y9", name: "景平" },
-  { id: "Y8", name: "秀朗橋" },
-  { id: "Y7", name: "十四張" },
-  { id: "Y6", name: "大坪林" },
-];
-
 const stationLabelSides: Record<string, LabelSide> = {
   Y19: "right",
   Y18: "right",
@@ -106,27 +91,6 @@ const stationLabelSides: Record<string, LabelSide> = {
 };
 
 const stationById = Object.fromEntries(wearStations.map((station) => [station.id, station])) as Record<string, Station>;
-
-const upMonitorAssignments = [
-  { numbers: [1, 2], segmentId: "Y8-Y7", fromId: "Y7", toId: "Y8" },
-  { numbers: [3, 4, 5, 6, 7], segmentId: "Y11-Y10", fromId: "Y10", toId: "Y11" },
-  { numbers: [8, 9], segmentId: "Y12-Y11", fromId: "Y11", toId: "Y12" },
-  { numbers: [10, 11], segmentId: "Y15-Y14", fromId: "Y14", toId: "Y15" },
-  { numbers: [12], segmentId: "Y16-Y15", fromId: "Y15", toId: "Y16" },
-  { numbers: [13], segmentId: "Y18-Y17", fromId: "Y17", toId: "Y18" },
-  { numbers: [14, 15], segmentId: "Y19-Y18", fromId: "Y18", toId: "Y19" },
-] as const;
-
-const downMonitorAssignments = [
-  { numbers: [1, 2], segmentId: "Y8-Y7", fromId: "Y8", toId: "Y7" },
-  { numbers: [3, 4, 5, 6], segmentId: "Y11-Y10", fromId: "Y11", toId: "Y10" },
-  { numbers: [7, 8], segmentId: "Y12-Y11", fromId: "Y12", toId: "Y11" },
-  { numbers: [9, 10], segmentId: "Y15-Y14", fromId: "Y15", toId: "Y14" },
-  { numbers: [11], segmentId: "Y16-Y15", fromId: "Y16", toId: "Y15" },
-  { numbers: [12, 13], segmentId: "Y17-Y16", fromId: "Y17", toId: "Y16" },
-  { numbers: [14], segmentId: "Y18-Y17", fromId: "Y18", toId: "Y17" },
-  { numbers: [15, 16], segmentId: "Y19-Y18", fromId: "Y19", toId: "Y18" },
-] as const;
 
 const monitorCountBySegment = Object.fromEntries(routeSegmentsSeed().map((segmentId) => {
   const upCount = upMonitorAssignments.find((assignment) => assignment.segmentId === segmentId)?.numbers.length ?? 0;
@@ -478,6 +442,7 @@ export default function WearOverviewPage({ mode = "tread" }: { mode?: WearMode }
   const [deletedRecords, setDeletedRecords] = useState<RailWearRecord[]>([]);
   const [recordsState, setRecordsState] = useState<"loading" | "ready" | "error">("loading");
   const [recordsMessage, setRecordsMessage] = useState("");
+  const [importRefresh, setImportRefresh] = useState(0);
   const [entryForm, setEntryForm] = useState<WearEntryForm | null>(null);
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [entrySaving, setEntrySaving] = useState(false);
@@ -538,7 +503,7 @@ export default function WearOverviewPage({ mode = "tread" }: { mode?: WearMode }
         setRecordsMessage(error instanceof Error ? error.message : "軌道磨耗資料讀取失敗。");
       });
     return () => controller.abort();
-  }, [mode]);
+  }, [mode, importRefresh]);
 
   useEffect(() => {
     let disposed = false;
@@ -1051,6 +1016,8 @@ export default function WearOverviewPage({ mode = "tread" }: { mode?: WearMode }
           <article className="summary-card"><span>正常軌道</span><strong>{normalCount}</strong><small>當下預估 · 低於 {config.warning} mm</small></article>
           <article className="summary-card"><span>監測軌道總數</span><strong>{currentRails.length}</strong><small>上行15點＋下行16點 × 左右軌</small></article>
         </section>
+
+        {signedInUser && ["userpro", "supervisor", "admin", "root"].includes(signedInUser.role) ? <RailWearImportPanel onImported={() => setImportRefresh((value) => value + 1)} /> : null}
 
         <section className="workspace-grid" ref={workspaceRef}>
           <article className="panel route-panel">

@@ -10,6 +10,7 @@ import type {
   RailWearRecordType,
 } from "../../lib/railWear";
 import { getRequestAuditContext } from "../../lib/requestContext";
+import { handleRailWearImport } from "../../lib/railWearImportServer";
 
 const USER_SELF_EDIT_WINDOW_MS = 30 * 60 * 1000;
 
@@ -319,6 +320,12 @@ export async function POST(request: Request) {
     if (!actor) return Response.json({ error: "請先登入後登記軌道磨耗。" }, { status: 401 });
     if (actor.role === "guest") {
       return Response.json({ error: "GUEST 只能查看軌道磨耗資料，不能新增記錄。" }, { status: 403 });
+    }
+    if (request.headers.get("content-type")?.startsWith("multipart/form-data")) {
+      if (actor.role === "user") return Response.json({ error: "USER 可以手動登記，不能整批匯入 Excel。" }, { status: 403 });
+      const database = await getD1();
+      await ensureRailWearLifecycleSchema(database);
+      return await handleRailWearImport(request, actor, { database, listRecords: () => listRailWearRecords(database, actor) });
     }
     const fields = normalizeFields(await request.json());
     const effectiveFields = actor.role === "user" ? { ...fields, inspector: actor.name } : fields;
